@@ -15,6 +15,7 @@ import org.jackhuang.hmcl.task.Task;
 import org.jackhuang.hmcl.ui.construct.DialogCloseEvent;
 import org.jackhuang.hmcl.ui.construct.JFXHyperlink;
 import org.jackhuang.hmcl.upgrade.RemoteVersion;
+import org.jackhuang.hmcl.upgrade.UpdateChannel;
 import org.jackhuang.hmcl.util.StringUtils;
 import org.jackhuang.hmcl.util.io.IOUtils;
 import org.jackhuang.hmcl.util.versioning.VersionNumber;
@@ -34,13 +35,28 @@ import static org.jackhuang.hmcl.util.logging.Logger.LOG;
 
 public final class UpgradeDialog extends JFXDialogLayout {
 
+    /// Returns the page that lists changes for the update.
+    ///
+    /// @param version the available update
+    /// @return the changelog URL, or the nightly source's commit history
+    private static String changelogUrl(RemoteVersion version) {
+        if (version.channel() == UpdateChannel.NIGHTLY) {
+            RemoteVersion.NightlySource source = version.nightly();
+            if (source != null) {
+                return "https://github.com/" + source.repository() + "/commits/" + source.branch();
+            }
+            return Metadata.MANUAL_UPDATE_URL;
+        }
+        return CHANGELOG_URL + version.channel().channelName + ".html";
+    }
+
     public UpgradeDialog(RemoteVersion remoteVersion, Runnable updateRunnable) {
         Label heading = new Label(i18n("update.changelog"));
         heading.setPadding(new Insets(0, 0, 8, 0));
         setHeading(heading);
         setBody(new JFXSpinner());
 
-        String url = CHANGELOG_URL + remoteVersion.channel().channelName + ".html";
+        String url = changelogUrl(remoteVersion);
 
         Task.supplyAsync(Schedulers.io(), () -> {
             VersionNumber targetVersion = VersionNumber.asVersion(remoteVersion.version());
@@ -48,6 +64,18 @@ public final class UpgradeDialog extends JFXDialogLayout {
             if (targetVersion.compareTo(currentVersion) <= 0)
                 // Downgrade update, no need to display changelog
                 return null;
+
+            HTMLRenderer renderer = new HTMLRenderer(uri -> {
+                LOG.info("Open link: " + uri);
+                FXUtils.openLink(uri.toString());
+            });
+
+            // Nightly builds have no changelog page on docs.hmcl.net.
+            if (remoteVersion.channel() == UpdateChannel.NIGHTLY) {
+                Element list = new Element("ul");
+                list.appendElement("li").text(i18n("update.changelog.empty"));
+                return renderer.appendNode(list).mergeLineBreaks().render();
+            }
 
             String selector = "h1[data-version=\"%s\"]".formatted(targetVersion);
             Element start;
@@ -73,11 +101,6 @@ public final class UpgradeDialog extends JFXDialogLayout {
                     }
                 }
             }
-
-            HTMLRenderer renderer = new HTMLRenderer(uri -> {
-                LOG.info("Open link: " + uri);
-                FXUtils.openLink(uri.toString());
-            });
 
             if (start == null) {
                 LOG.warning("Changelog not found");
