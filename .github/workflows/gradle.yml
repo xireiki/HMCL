@@ -45,10 +45,11 @@ jobs:
         cache-cleanup: never
         cache-read-only: ${{ !matrix.cache-write || github.ref_name != github.event.repository.default_branch }}
     - name: Setup signing keys
+      shell: bash
       run: |
         if [ -n "${{ secrets.HMCL_SIGNATURE_KEY }}" ]; then
-          echo "${{ secrets.HMCL_SIGNATURE_KEY }}" | base64 -d > /tmp/hmcl_signature_key.pkcs8.der
-          echo "HMCL_SIGNATURE_KEY=/tmp/hmcl_signature_key.pkcs8.der" >> $GITHUB_ENV
+          echo "${{ secrets.HMCL_SIGNATURE_KEY }}" | base64 -d > "$RUNNER_TEMP/hmcl_signature_key.pkcs8.der"
+          echo "HMCL_SIGNATURE_KEY=$RUNNER_TEMP/hmcl_signature_key.pkcs8.der" >> $GITHUB_ENV
         fi
         if [ -n "${{ secrets.HMCL_SIGNATURE_PUB_KEY }}" ]; then
           echo "${{ secrets.HMCL_SIGNATURE_PUB_KEY }}" | base64 -d > HMCL/src/main/resources/assets/hmcl_signature_publickey.der
